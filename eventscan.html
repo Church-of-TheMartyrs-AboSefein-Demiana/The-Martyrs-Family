@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#5a3825">
 <title>مسح المدفوعات</title>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261207b">
+<link rel="stylesheet" href="style.css?v=20261207c">
 </head>
 <body>
 <div class="hero"><div class="cross">💰</div><h1 id="ht">مسح المدفوعات</h1><p id="hs"></p></div>
@@ -26,7 +26,7 @@
   </section>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
-<script src="config.js?v=20261207b"></script><script src="common.js?v=20261207b"></script><script src="haptic.js?v=20261207b"></script>
+<script src="config.js?v=20261207c"></script><script src="common.js?v=20261207c"></script><script src="haptic.js?v=20261207c"></script>
 <script>
 const token = localStorage.getItem("token") || ""; if (!token) location.href = "teacher.html";
 const id = new URLSearchParams(location.search).get("id") || ""; if (!id) location.href = "events.html";
@@ -50,6 +50,14 @@ async function load() {
   } catch (e) { $("plist").textContent = "تعذر التحميل. حاول مرة أخرى"; }
 }
 const removing = new Set();
+let confirmCode = null;
+const resumeCam = () => { const v = document.querySelector("#reader video"); if (v && v.paused) v.play().catch(() => {}); };
+// حذف فوري بدون رسالة منبثقة: الصف يختفي حالًا والحفظ في الخلفية (ويرجع الصف لو فشل الحفظ)
+async function unpay(x) {
+  confirmCode = null; removing.add(x.code); paid = paid.filter(p => p.code !== x.code); last = ""; show("تم حذف سجل دفع: " + x.name, "ok"); draw(); resumeCam();
+  try { const d = await api({ action: "unpay", token, id, code: x.code }); if (bad(d)) return; if (d.status !== "ok" && d.status !== "bad") throw new Error("fail"); removing.delete(x.code); refreshPaid(); }
+  catch (err) { removing.delete(x.code); if (!paid.some(p => p.code === x.code)) paid.push(x); draw(); show("تعذر حذف السجل. حاول مرة أخرى", "err"); refreshPaid(); }
+}
 async function refreshPaid() { try { const p = await api({ action: "paid", token, id }); if (p.paid) { paid = p.paid.filter(x => !removing.has(x.code)); draw(); } } catch (e) {} }
 function draw() {
   const q = $("q").value.trim(), box = $("plist"), codes = new Set(paid.map(x => x.code)), price = Number(ev && ev.price) || 0;
@@ -64,14 +72,14 @@ function draw() {
     l.forEach(x => {
       const r = el("div", "row"), t = el("div", "", x.name), tm = (x.time || "").split(" ");
       t.append(metaLine({ t: x.cls }, " · 📅 " + (tm[0] ? fmtDate(tm[0]) : "") + " ⏰ " + fmtTime(tm[1]) + " · 👤 تم المسح بواسطة ", { t: x.by }));
-      const b = el("button", "sm sec", "حذف"); b.onclick = async () => {
-        if (!confirm("حذف سجل دفع " + x.name + "؟")) return;
-        // حذف فوري من الشاشة والحفظ في الخلفية (يرجع الصف لو فشل الحفظ)
-        removing.add(x.code); paid = paid.filter(p => p.code !== x.code); draw();
-        try { const d = await api({ action: "unpay", token, id, code: x.code }); if (d.status !== "ok" && d.status !== "bad") throw new Error("fail"); removing.delete(x.code); refreshPaid(); }
-        catch (err) { removing.delete(x.code); if (!paid.some(p => p.code === x.code)) paid.push(x); draw(); show("تعذر حذف السجل. حاول مرة أخرى", "err"); refreshPaid(); }
-      };
-      r.append(t, b); box.append(r);
+      if (confirmCode === x.code) {
+        const yes = el("button", "sm sec danger", "إزالة"), no = el("button", "sm sec", "إبقاء"), g = el("div", "btns"); g.style.marginTop = "0";
+        yes.onclick = () => unpay(x); no.onclick = () => { confirmCode = null; draw(); resumeCam(); };
+        g.append(yes, no); r.append(t, g);
+      } else {
+        const b = el("button", "sm sec danger", "حذف"); b.onclick = () => { confirmCode = x.code; draw(); }; r.append(t, b);
+      }
+      box.append(r);
     });
   } else {
     const l = unpaid.filter(k => !q || k.name.includes(q));

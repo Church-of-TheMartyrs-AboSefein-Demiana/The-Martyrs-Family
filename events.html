@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#5a3825">
 <title>الفعاليات</title>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261207b">
+<link rel="stylesheet" href="style.css?v=20261207c">
 </head>
 <body>
 <div class="hero"><div class="cross">🗓️</div><h1>الفعاليات</h1><p>أسرة الشهداء</p><div class="slogan">✦ شهداء وافتخر بالرب ✦</div></div>
@@ -26,14 +26,14 @@
   </form>
   <h2 class="title">فعالياتي</h2><div id="evs"></div>
 </main>
-<script src="config.js?v=20261207b"></script><script src="common.js?v=20261207b"></script>
+<script src="config.js?v=20261207c"></script><script src="common.js?v=20261207c"></script>
 <script>
 const token = localStorage.getItem("token") || ""; if (!token) location.href = "teacher.html";
 // عرض فوري من آخر نسخة محفوظة، والتحديث من الشيت في الخلفية. التغييرات تظهر فورًا ثم تُحفظ في الخلفية.
 const CK = "evcache";
 let EVS = [], pending = 0, seq = 0;
 try { EVS = JSON.parse(localStorage.getItem(CK) || "[]"); } catch (e) {}
-const keep = () => { try { localStorage.setItem(CK, JSON.stringify(EVS)); } catch (e) {} };
+const keep = () => { try { localStorage.setItem(CK, JSON.stringify(EVS.filter(x => !x.tmp))); } catch (e) {} };
 async function bg(job, undo) {
   pending++; seq++;
   try { await job(); } catch (x) { undo(); alert("تعذر حفظ التغيير. حاول مرة أخرى"); }
@@ -51,6 +51,7 @@ function render() {
     c.append(el("div", "meta", "✅ عدد الدافعين: " + (ev.count || 0) + (paid ? " · الإجمالي: " + ev.total + " جنيه" : "")));
     const r = el("div", "btns"), b1 = el("a", "btn sm", "📷 مسح كود من دفع"), b2 = el("button", "sm sec", on ? "إغلاق الدفع" : "إعادة فتح الدفع"), b3 = el("button", "sm sec danger", "🗑️ حذف الفعالية"), b4 = el("button", "sm sec", "✏️ تعديل");
     b1.href = "eventscan.html?id=" + encodeURIComponent(ev.id); b1.style.margin = "0"; b1.style.width = "auto";
+    if (ev.tmp) { c.firstChild.textContent += " · ⏳ جارٍ الحفظ..."; [b2, b3, b4].forEach(x => x.disabled = true); b1.removeAttribute("href"); b1.style.opacity = ".5"; b1.style.pointerEvents = "none"; }
     b2.onclick = () => {
       const old = ev.active; ev.active = on ? "0" : "1"; keep(); render();
       bg(async () => { const d = await api({ action: "toggle", token, id: ev.id }); if (d.status !== "ok") throw 0; }, () => { ev.active = old; keep(); render(); });
@@ -110,10 +111,15 @@ $("saveEv").onclick = async () => {
       } else { const d = await post({ action: "updateEvent", id, ...body }); if (d.status !== "ok") throw 0; load(); }
       setMode(null); $("evForm").classList.add("hide");
     } else {
-      const d = await post({ action: "createEvent", ...body });
-      if (d.status !== "ok") throw 0;
-      EVS.unshift({ id: d.id, type: body.type, title: body.title, date: body.date, place: body.place, price: body.price, details: body.details, active: "1", count: 0, total: 0, by: "" });
-      keep(); render(); setMode(null); e.className = "msg ok"; e.textContent = "✓ تم حفظ الفعالية"; load();
+      // الفعالية تظهر فورًا ويُكمل الحفظ في الخلفية (الأزرار تفتح بمجرد وصول الرقم من الشيت)
+      const item = { id: "tmp" + Date.now(), tmp: true, type: body.type, title: body.title, date: body.date, place: body.place, price: body.price, details: body.details, active: "1", count: 0, total: 0, by: "" };
+      EVS.unshift(item); render(); setMode(null); e.className = "msg ok"; e.textContent = "✓ تم حفظ الفعالية";
+      bg(async () => { const d = await post({ action: "createEvent", ...body }); if (d.status !== "ok") throw 0; item.id = d.id; delete item.tmp; keep(); render(); },
+        () => {
+          const i = EVS.indexOf(item); if (i >= 0) EVS.splice(i, 1); render();
+          $("t_type").value = body.type; $("t_title").value = body.title; $("t_date").value = body.date; $("t_place").value = body.place; $("t_price").value = body.price; $("t_details").value = body.details;
+          $("evForm").classList.remove("hide"); e.className = "msg err"; e.textContent = "تعذر حفظ الفعالية. بياناتك ما زالت هنا، حاول مرة أخرى";
+        });
     }
   } catch (x) { e.className = "msg err"; e.textContent = "حدث خطأ. حاول مرة أخرى"; }
   $("saveEv").disabled = false;
