@@ -26,7 +26,7 @@ async function loadData() {
   try {
     const [t, r] = await Promise.all([api({ action: "today", token }), api({ action: "list", token })]);
     if (t.status === "badtoken" || r.status === "badtoken") return logout();
-    present = t.list || []; roster = r.children || [];
+    present = (t.list || []).filter(x => !removing.has(x.code)); roster = r.children || [];
     const cur = $("fcls").value;
     $("fcls").innerHTML = ""; $("fcls").append(new Option("كل الفصول", ""));
     [...new Set(roster.map(k => k.cls).filter(Boolean))].forEach(c => $("fcls").append(new Option(c, c)));
@@ -34,7 +34,7 @@ async function loadData() {
   } catch (e) { draw(); }
 }
 async function refreshToday() {
-  try { const t = await api({ action: "today", token }); if (t.status === "ok") { present = t.list || []; draw(); } } catch (e) {}
+  try { const t = await api({ action: "today", token }); if (t.status === "ok") { present = (t.list || []).filter(x => !removing.has(x.code)); draw(); } } catch (e) {}
 }
 function draw() {
   const q = $("fq").value.trim().toLowerCase(), c = $("fcls").value, box = $("plist");
@@ -52,7 +52,7 @@ function draw() {
       const m = el("div", "meta"); if (x.cls) m.append(bdi(x.cls), " · "); m.append("⏰ " + fmt12(x.time)); t.append(m);
       if (confirmCode === x.code) {
         const yes = el("button", "sm sec danger", "إزالة"), no = el("button", "sm sec", "إبقاء"), g = el("div", "btns"); g.style.marginTop = "0";
-        yes.onclick = () => undo(x, yes); no.onclick = () => { confirmCode = null; draw(); };
+        yes.onclick = () => undo(x); no.onclick = () => { confirmCode = null; draw(); };
         g.append(yes, no); r.append(t, g);
       } else {
         const b = el("button", "sm sec danger", "تراجع"); b.onclick = () => { confirmCode = x.code; draw(); };
@@ -70,15 +70,22 @@ function draw() {
     });
   }
 }
-async function undo(x, b) {
-  b.disabled = true; confirmCode = null;
+// إزالة فورية: الصف يختفي حالًا والحفظ يتم في الخلفية (ويرجع الصف لو فشل الحفظ)
+const removing = new Set();
+async function undo(x) {
+  confirmCode = null; removing.add(x.code);
+  present = present.filter(p => p.code !== x.code); lastName = ""; show("تمت الإزالة: " + x.name, "ok"); draw();
+  const v = document.querySelector("#reader video"); if (v && v.paused) v.play().catch(() => {});
   try {
     const d = await api({ action: "unscan", token, code: x.code });
     if (d.status === "badtoken") return logout();
-    if (d.status === "ok") { present = present.filter(p => p.code !== x.code); lastName = ""; show("تمت الإزالة: " + x.name, "ok"); draw(); }
-    else { b.disabled = false; show("تعذرت الإزالة. حاول مرة أخرى", "err"); refreshToday(); }
-  } catch (e) { b.disabled = false; show("تأكد من الإنترنت وحاول مرة أخرى", "err"); }
-  const v = document.querySelector("#reader video"); if (v && v.paused) v.play().catch(() => {});
+    if (d.status !== "ok" && d.status !== "bad") throw new Error("fail");
+    removing.delete(x.code); refreshToday();
+  } catch (e) {
+    removing.delete(x.code);
+    if (!present.some(p => p.code === x.code)) present.push(x);
+    show("تعذرت الإزالة. حاول مرة أخرى", "err"); draw(); refreshToday();
+  }
 }
 
 async function onScan(text) { const code = extractCode(text); if (!code) return show("هذا ليس كودًا", "err"); return record(code, false); }

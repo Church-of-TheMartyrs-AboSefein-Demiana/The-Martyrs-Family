@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#5a3825">
 <title>مسح المدفوعات</title>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261207a">
+<link rel="stylesheet" href="style.css?v=20261207b">
 </head>
 <body>
 <div class="hero"><div class="cross">💰</div><h1 id="ht">مسح المدفوعات</h1><p id="hs"></p></div>
@@ -26,7 +26,7 @@
   </section>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
-<script src="config.js?v=20261207a"></script><script src="common.js?v=20261207a"></script><script src="haptic.js?v=20261207a"></script>
+<script src="config.js?v=20261207b"></script><script src="common.js?v=20261207b"></script><script src="haptic.js?v=20261207b"></script>
 <script>
 const token = localStorage.getItem("token") || ""; if (!token) location.href = "teacher.html";
 const id = new URLSearchParams(location.search).get("id") || ""; if (!id) location.href = "events.html";
@@ -40,7 +40,7 @@ async function load() {
   try {
     const [e, p, r] = await Promise.all([api({ action: "events", token }), api({ action: "paid", token, id }), api({ action: "list", token })]);
     if (bad(e)) return;
-    ev = (e.events || []).find(x => x.id === id); paid = p.paid || []; roster = r.children || [];
+    ev = (e.events || []).find(x => x.id === id); paid = (p.paid || []).filter(x => !removing.has(x.code)); roster = r.children || [];
     if (!ev) { $("ht").textContent = "الفعالية غير موجودة"; $("scanner").classList.add("hide"); return; }
     $("ht").textContent = icon(ev.type) + " " + ev.title;
     $("hs").textContent = fmtDate(ev.date) + " · " + (Number(ev.price) > 0 ? ev.price + " جنيه" : "مجانية");
@@ -49,7 +49,8 @@ async function load() {
     draw();
   } catch (e) { $("plist").textContent = "تعذر التحميل. حاول مرة أخرى"; }
 }
-async function refreshPaid() { try { const p = await api({ action: "paid", token, id }); if (p.paid) { paid = p.paid; draw(); } } catch (e) {} }
+const removing = new Set();
+async function refreshPaid() { try { const p = await api({ action: "paid", token, id }); if (p.paid) { paid = p.paid.filter(x => !removing.has(x.code)); draw(); } } catch (e) {} }
 function draw() {
   const q = $("q").value.trim(), box = $("plist"), codes = new Set(paid.map(x => x.code)), price = Number(ev && ev.price) || 0;
   const unpaid = roster.filter(k => !codes.has(k.code));
@@ -64,8 +65,11 @@ function draw() {
       const r = el("div", "row"), t = el("div", "", x.name), tm = (x.time || "").split(" ");
       t.append(metaLine({ t: x.cls }, " · 📅 " + (tm[0] ? fmtDate(tm[0]) : "") + " ⏰ " + fmtTime(tm[1]) + " · 👤 تم المسح بواسطة ", { t: x.by }));
       const b = el("button", "sm sec", "حذف"); b.onclick = async () => {
-        if (!confirm("حذف سجل دفع " + x.name + "؟")) return; b.disabled = true;
-        const d = await api({ action: "unpay", token, id, code: x.code }); if (d.status === "ok") refreshPaid(); else b.disabled = false;
+        if (!confirm("حذف سجل دفع " + x.name + "؟")) return;
+        // حذف فوري من الشاشة والحفظ في الخلفية (يرجع الصف لو فشل الحفظ)
+        removing.add(x.code); paid = paid.filter(p => p.code !== x.code); draw();
+        try { const d = await api({ action: "unpay", token, id, code: x.code }); if (d.status !== "ok" && d.status !== "bad") throw new Error("fail"); removing.delete(x.code); refreshPaid(); }
+        catch (err) { removing.delete(x.code); if (!paid.some(p => p.code === x.code)) paid.push(x); draw(); show("تعذر حذف السجل. حاول مرة أخرى", "err"); refreshPaid(); }
       };
       r.append(t, b); box.append(r);
     });
