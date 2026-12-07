@@ -19,7 +19,7 @@ function beep() {
     const c = new (window.AudioContext || window.webkitAudioContext)(), o = c.createOscillator();
     o.frequency.value = 880; o.connect(c.destination); o.start(); setTimeout(() => { o.stop(); c.close(); }, 120);
   } catch (e) {}
-  if (navigator.vibrate) navigator.vibrate(80);
+  haptic("ok");
 }
 
 function extractCode(text) {
@@ -103,8 +103,8 @@ async function record(code, manual) {
       if (!present.some(x => x.code === code)) present.push({ code, name: d.name, cls: d.cls || "", time: pad(new Date().getHours()) + ":" + pad(new Date().getMinutes()), by: tn || "" });
       draw(); refreshToday(); ok = true;
     }
-    else if (d.status === "dup") show(who + " تم تسجيله اليوم بالفعل", "ok");
-    else if (d.status === "unknown") show("الكود غير موجود في القائمة", "err");
+    else if (d.status === "dup") { haptic("warn"); show(who + " تم تسجيله اليوم بالفعل", "ok"); }
+    else if (d.status === "unknown") { haptic("warn"); show("الكود غير موجود في القائمة", "err"); }
     else if (d.status === "badtoken") { show("انتهت الجلسة. سجّل الدخول مرة أخرى", "err"); logout(); }
     else if (d.status === "notthursday") show("تسجيل الحضور متاح أيام الخميس فقط", "err");
     else show("حدث خطأ. حاول مرة أخرى", "err");

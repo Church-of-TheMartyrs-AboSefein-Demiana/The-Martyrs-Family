@@ -26,7 +26,7 @@
   </section>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
-<script src="config.js?v=20261205a"></script><script src="common.js?v=20261205a"></script>
+<script src="config.js?v=20261205a"></script><script src="common.js?v=20261205a"></script><script src="haptic.js?v=20261205a"></script>
 <script>
 const token = localStorage.getItem("token") || ""; if (!token) location.href = "teacher.html";
 const id = new URLSearchParams(location.search).get("id") || ""; if (!id) location.href = "events.html";
@@ -34,7 +34,7 @@ let ev = null, paid = [], roster = [], tab = "p", scanner = null, last = "", las
 const show = (t, c) => { $("res").className = "msg " + c; $("res").textContent = t; };
 function beep() {
   try { const c = new (window.AudioContext || window.webkitAudioContext)(), o = c.createOscillator(); o.frequency.value = 880; o.connect(c.destination); o.start(); setTimeout(() => { o.stop(); c.close(); }, 120); } catch (e) {}
-  if (navigator.vibrate) navigator.vibrate(80);
+  haptic("ok");
 }
 const extractCode = t => { const m = String(t).match(/entry\.473650946=(\d+)/) || String(t).match(/^\s*(\d{4,8})\s*$/); return m ? m[1] : null; };
 const bad = d => d.status === "badtoken" && (localStorage.removeItem("token"), location.href = "teacher.html", true);
@@ -90,8 +90,8 @@ async function onScan(text) {
     if (d.status === "ok") { beep(); show("✓ تم تسجيل الدفع: " + who, "ok"); tab = "p";
       if (!paid.some(x => x.code === code)) { const n = new Date(), p2 = v => String(v).padStart(2, "0"); paid.unshift({ code, name: d.name, cls: d.cls || "", time: n.getFullYear() + "-" + p2(n.getMonth() + 1) + "-" + p2(n.getDate()) + " " + p2(n.getHours()) + ":" + p2(n.getMinutes()), by: localStorage.getItem("tname") || "" }); }
       draw(); refreshPaid(); }
-    else if (d.status === "dup") show(who + " دفع بالفعل", "ok");
-    else if (d.status === "unknown") show("الكود غير موجود في القائمة", "err");
+    else if (d.status === "dup") { haptic("warn"); show(who + " دفع بالفعل", "ok"); }
+    else if (d.status === "unknown") { haptic("warn"); show("الكود غير موجود في القائمة", "err"); }
     else if (d.status === "closed") show("الدفع مغلق لهذه الفعالية", "err");
     else show("حدث خطأ. حاول مرة أخرى", "err");
   } catch (e) { show("تأكد من الإنترنت وحاول مرة أخرى", "err"); }
