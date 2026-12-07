@@ -14,13 +14,7 @@ const api = p => fetch(SCRIPT_URL + "?" + new URLSearchParams(p)).then(r => r.js
 
 function show(text, type) { $("res").className = "msg " + type; $("res").textContent = text; }
 const fmt12 = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(t || ""); if (!m) return t || ""; const h = +m[1]; return ((h % 12) || 12) + ":" + m[2] + " " + (h < 12 ? "ص" : "م"); };
-function beep() {
-  try {
-    const c = new (window.AudioContext || window.webkitAudioContext)(), o = c.createOscillator();
-    o.frequency.value = 880; o.connect(c.destination); o.start(); setTimeout(() => { o.stop(); c.close(); }, 120);
-  } catch (e) {}
-  haptic("ok");
-}
+function beep() { haptic("ok"); }
 
 function extractCode(text) {
   const m = text.match(/entry\.473650946=(\d+)/) || text.match(/^\s*(\d{4,8})\s*$/);
