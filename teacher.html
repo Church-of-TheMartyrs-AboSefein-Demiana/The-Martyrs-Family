@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#5a3825">
 <title>أسرة الشهداء</title>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261207c">
+<link rel="stylesheet" href="style.css?v=20261210a">
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script>if (localStorage.getItem("token")) document.documentElement.classList.add("auth");</script>
@@ -48,24 +48,25 @@
     <p class="title" id="hi"></p>
     <a class="opt" href="attendance.html"><span class="ic">📷</span><span><b>تسجيل الحضور</b><small>امسح الكود</small></span></a>
     <a class="opt" href="events.html"><span class="ic">🗓️</span><span><b>الفعاليات</b><small>أنشئ فعالية وامسح كود من دفع</small></span></a>
+    <a class="opt hide" id="servLink" href="servants.html"><span class="ic">🙏</span><span><b>حضور الخدام</b><small>سجّل حضور الخدام (لريمون فقط)</small></span></a>
     <a class="btn" href="report.html">📊 تقرير الحضور (شهري وسنوي)</a>
     <a class="btn" href="cards.html">🖨️ طباعة كروت QR</a>
     <button class="sec" id="out">تسجيل الخروج</button>
   </div>
 </main>
-<script src="config.js?v=20261207c"></script><script src="common.js?v=20261207c"></script>
+<script src="config.js?v=20261210a"></script><script src="common.js?v=20261210a"></script>
 <script>
 let token = localStorage.getItem("token") || "";
 firebase.initializeApp(FIREBASE_CONFIG); const fauth = firebase.auth(); fauth.languageCode = "ar";
 const msg = (id, t, c) => { $(id).className = "msg " + c; $(id).textContent = t; };
 const view = v => (document.documentElement.classList.remove("auth"), ["login", "forgot", "signup", "menu"]).forEach(x => $(x).classList.toggle("hide", x !== v));
 const NET = "تعذر الاتصال. تأكد من الإنترنت";
-function menu(name) { localStorage.setItem("tname", name); const hi = $("hi"); hi.textContent = "أهلاً، "; const n = document.createElement("span"); n.className = "tname"; n.textContent = name; hi.append(n, " 👋"); view("menu"); }
+function menu(name, admin) { localStorage.setItem("tname", name); if (admin != null) localStorage.setItem("adm", admin ? "1" : ""); $("servLink").classList.toggle("hide", localStorage.getItem("adm") !== "1"); const hi = $("hi"); hi.textContent = "أهلاً، "; const n = document.createElement("span"); n.className = "tname"; n.textContent = name; hi.append(n, " 👋"); view("menu"); }
 async function check() {
   try {
     const d = await api({ action: "ping", token });
-    if (d.status === "ok") return menu(d.name);
-    localStorage.removeItem("token"); localStorage.removeItem("tname"); token = ""; view("login");
+    if (d.status === "ok") return menu(d.name, d.admin);
+    localStorage.removeItem("token"); localStorage.removeItem("tname"); localStorage.removeItem("adm"); token = ""; view("login");
   } catch (e) { if (!localStorage.getItem("tname")) { view("login"); msg("lres", NET, "err"); } }
 }
 async function finish(user, out) {
@@ -75,7 +76,7 @@ async function finish(user, out) {
   }
   const idToken = await user.getIdToken(), d = await post({ action: "login", idToken });
   await fauth.signOut();
-  if (d.status === "ok") { token = d.token; localStorage.setItem("token", token); $("pw").value = ""; $("spw").value = ""; msg("lres", "", ""); msg("sres", "", ""); menu(d.name); }
+  if (d.status === "ok") { token = d.token; localStorage.setItem("token", token); $("pw").value = ""; $("spw").value = ""; msg("lres", "", ""); msg("sres", "", ""); menu(d.name, d.admin); }
   else if (d.status === "notteacher") msg(out, "هذا البريد غير مسجل كمعلم. تواصل مع المسؤول", "err");
   else msg(out, "تعذر تسجيل الدخول. حاول مرة أخرى" + (d && d.why ? " [" + d.why + "]" : " [old script?]"), "err");
 }
@@ -141,7 +142,7 @@ $("signup").onsubmit = async e => { e.preventDefault();
   }
   $("createAcc").disabled = false;
 };
-$("out").onclick = () => { localStorage.removeItem("token"); localStorage.removeItem("tname"); token = ""; view("login"); };
+$("out").onclick = () => { localStorage.removeItem("token"); localStorage.removeItem("tname"); localStorage.removeItem("adm"); token = ""; view("login"); };
 if (token) { const tn = localStorage.getItem("tname"); if (tn) menu(tn); check(); }
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
 </script>
