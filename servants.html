@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#5a3825">
 <title>حضور الخدام - أسرة الشهداء</title>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261210a">
+<link rel="stylesheet" href="style.css?v=20261210b">
 </head>
 <body>
 <div class="hero">
@@ -19,16 +19,20 @@
   <section class="card" id="scanner">
     <div class="date-badge" id="today"></div>
     <h2>🙏 حضور الخدام</h2>
+    <div id="reader"></div>
+    <div class="manual"><input id="mc" placeholder="أو اكتب كود الخادم (مثال S1001)" aria-label="كود الخادم" dir="ltr" autocomplete="off" autocapitalize="characters"><button id="mcGo" class="sm" type="button">تسجيل</button></div>
     <div id="res" class="msg" role="status"></div>
     <h3 class="sub">حضور اليوم</h3>
     <div class="tabs"><button class="sm" id="tP"></button><button class="sm sec" id="tU"></button></div>
     <div class="filters"><input id="fq" placeholder="ابحث بالاسم" aria-label="ابحث بالاسم"></div>
     <div id="plist"></div>
+    <a class="btn" href="cards.html?s=1">🖨️ كروت QR للخدام</a>
     <button class="sec" id="out">→ العودة للقائمة</button>
   </section>
 </main>
-<script src="config.js?v=20261210a"></script>
-<script src="haptic.js?v=20261210a"></script>
-<script src="servants.js?v=20261210a"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<script src="config.js?v=20261210b"></script>
+<script src="haptic.js?v=20261210b"></script>
+<script src="servants.js?v=20261210b"></script>
 </body>
 </html>

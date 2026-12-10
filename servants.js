@@ -44,7 +44,7 @@ function draw() {
   }
 }
 // الحضور يظهر فورًا ويُحفظ في الخلفية، ويرجع لو فشل
-async function mark(k) {
+async function mark(k, quiet) {
   marking.add(k.code); present.push({ code: k.code, name: k.name, time: pad(new Date().getHours()) + ":" + pad(new Date().getMinutes()) });
   show("✓ تم التسجيل: " + k.name, "ok"); if (window.haptic) haptic("ok"); draw();
   try {
@@ -61,6 +61,22 @@ async function undo(x) {
     removing.delete(x.code); refresh();
   } catch (e) { removing.delete(x.code); if (!present.some(p => p.code === x.code)) present.push(x); show("تعذرت الإزالة. حاول مرة أخرى", "err"); draw(); }
 }
+// ----- مسح الكود بالكاميرا أو كتابته -----
+let scanner = null, lastCode = "", lastT = 0;
+const extract = t => { const m = String(t).trim().match(/^S\d{3,}$/i); return m ? m[0].toUpperCase() : null; };
+async function byCode(text, manual) {
+  const code = extract(text); if (!code) { if (window.haptic) haptic("warn"); return show("هذا ليس كود خادم", "err"); }
+  if (!manual && code === lastCode && Date.now() - lastT < 4000) return; lastCode = code; lastT = Date.now();
+  const k = roster.find(x => x.code === code); if (!k) { if (window.haptic) haptic("warn"); return show("الكود غير موجود في القائمة", "err"); }
+  if (present.some(x => x.code === code)) { if (window.haptic) haptic("warn"); return show(k.name + " تم تسجيله اليوم بالفعل", "ok"); }
+  mark(k); return true;
+}
+$("mcGo").onclick = async () => { const ok = await byCode($("mc").value, true); if (ok) $("mc").value = ""; };
+$("mc").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); $("mcGo").click(); } };
+async function startScanner() {
+  try { scanner = new Html5Qrcode("reader"); await scanner.start({ facingMode: "environment" }, { fps: 10, qrbox: 240 }, t => byCode(t, false)); }
+  catch (e) { show("اسمح للمتصفح باستخدام الكاميرا", "err"); }
+}
 $("tP").onclick = () => { tab = "p"; draw(); }; $("tU").onclick = () => { tab = "u"; draw(); };
-$("fq").oninput = draw; $("out").onclick = back;
-if (!token) back(); else loadData();
+$("fq").oninput = draw; $("out").onclick = async () => { try { if (scanner) await scanner.stop(); } catch (e) {} back(); };
+if (!token) back(); else { loadData(); startScanner(); }

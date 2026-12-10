@@ -6,12 +6,12 @@
 <meta name="robots" content="noindex,nofollow">
 <title>كروت QR</title>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261210a">
+<link rel="stylesheet" href="style.css?v=20261210b">
 </head>
 <body>
 <main class="wide noprint">
   <section class="card">
-    <h2>كروت QR</h2>
+    <h2 id="ttl">كروت QR</h2>
     <a class="btn" href="teacher.html">→ العودة للقائمة</a>
     <button id="load">تحميل الأسماء من الجدول</button>
     <div id="res" class="msg"></div>
@@ -27,9 +27,11 @@
 </main>
 <div id="cards"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="config.js?v=20261210a"></script>
+<script src="config.js?v=20261210b"></script>
 <script>
 const $ = id => document.getElementById(id);
+const SERV = new URLSearchParams(location.search).get("s") === "1";
+if (SERV) { $("ttl").textContent = "كروت QR للخدام"; document.title = "كروت QR للخدام"; document.querySelector("main a.btn").href = "servants.html"; $("q").placeholder = "ابحث بالاسم أو الكود"; }
 let kids = [];
 const token = localStorage.getItem("token") || ""; if (!token) location.href = "teacher.html";
 function draw() {
@@ -105,10 +107,11 @@ $("load").onclick = async () => {
   $("res").className = "msg"; $("res").textContent = "جارٍ التحميل...";
   if (SCRIPT_URL.includes("PASTE_YOUR")) { $("res").className = "msg err"; $("res").textContent = "لم يتم تحديث ملف config.js على GitHub برابط السكريبت"; return; }
   try {
-    const r = await fetch(SCRIPT_URL + "?action=list&token=" + encodeURIComponent(token));
+    const r = await fetch(SCRIPT_URL + "?action=" + (SERV ? "servList" : "list") + "&token=" + encodeURIComponent(token));
     const d = await r.json();
+    if (d.status === "forbidden") { $("res").className = "msg err"; $("res").textContent = "هذه الصفحة لريمون فقط"; return; }
     if (d.status !== "ok") { localStorage.removeItem("token"); location.href = "teacher.html"; return; }
-    kids = d.children;
+    kids = SERV ? d.servants : d.children;
     const cls = [...new Set(kids.map(k => k.cls).filter(Boolean))];
     $("cls").innerHTML = '<option value="">كل الفصول (' + kids.length + ')</option>' + cls.map(c => '<option>' + c + '</option>').join("");
     $("tools").classList.remove("hide");
