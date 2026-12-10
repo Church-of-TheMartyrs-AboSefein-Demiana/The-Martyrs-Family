@@ -8,7 +8,7 @@ const pad = n => String(n).padStart(2, "0");
 const fmt12 = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(t || ""); if (!m) return t || ""; const h = +m[1]; return ((h % 12) || 12) + ":" + m[2] + " " + (h < 12 ? "ص" : "م"); };
 function show(text, type) { $("res").className = "msg " + type; $("res").textContent = text; }
 function back() { location.href = "teacher.html"; }
-function bad(d) { if (d.status === "badtoken") { localStorage.removeItem("token"); location.href = "teacher.html"; return true; } if (d.status === "forbidden") { show("هذه الصفحة لريمون فقط", "err"); setTimeout(back, 1500); return true; } return false; }
+function bad(d) { if (d.status === "badtoken") { localStorage.removeItem("token"); location.href = "teacher.html"; return true; } if (d.status === "forbidden") { show("هذه الصفحة للمسؤولين فقط", "err"); setTimeout(back, 1500); return true; } return false; }
 const keep = x => !removing.has(x.code);
 async function loadData() {
   try {

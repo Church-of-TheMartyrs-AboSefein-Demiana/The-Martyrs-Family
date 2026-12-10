@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#5a3825">
 <title>أسرة الشهداء</title>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261210b">
+<link rel="stylesheet" href="style.css?v=20261210c">
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script>if (localStorage.getItem("token")) document.documentElement.classList.add("auth");</script>
@@ -48,13 +48,13 @@
     <p class="title" id="hi"></p>
     <a class="opt" href="attendance.html"><span class="ic">📷</span><span><b>تسجيل الحضور</b><small>امسح الكود</small></span></a>
     <a class="opt" href="events.html"><span class="ic">🗓️</span><span><b>الفعاليات</b><small>أنشئ فعالية وامسح كود من دفع</small></span></a>
-    <a class="opt hide" id="servLink" href="servants.html"><span class="ic">🙏</span><span><b>حضور الخدام</b><small>سجّل حضور الخدام (لريمون فقط)</small></span></a>
+    <a class="opt hide" id="servLink" href="servants.html"><span class="ic">🙏</span><span><b>حضور الخدام</b><small>سجّل حضور الخدام (للمسؤولين فقط)</small></span></a>
     <a class="btn" href="report.html">📊 تقرير الحضور (شهري وسنوي)</a>
     <a class="btn" href="cards.html">🖨️ طباعة كروت QR</a>
     <button class="sec" id="out">تسجيل الخروج</button>
   </div>
 </main>
-<script src="config.js?v=20261210b"></script><script src="common.js?v=20261210b"></script>
+<script src="config.js?v=20261210c"></script><script src="common.js?v=20261210c"></script>
 <script>
 let token = localStorage.getItem("token") || "";
 firebase.initializeApp(FIREBASE_CONFIG); const fauth = firebase.auth(); fauth.languageCode = "ar";

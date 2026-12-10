@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex,nofollow">
 <title>كروت QR</title>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261210b">
+<link rel="stylesheet" href="style.css?v=20261210c">
 </head>
 <body>
 <main class="wide noprint">
@@ -27,7 +27,7 @@
 </main>
 <div id="cards"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script src="config.js?v=20261210b"></script>
+<script src="config.js?v=20261210c"></script>
 <script>
 const $ = id => document.getElementById(id);
 const SERV = new URLSearchParams(location.search).get("s") === "1";
@@ -109,7 +109,7 @@ $("load").onclick = async () => {
   try {
     const r = await fetch(SCRIPT_URL + "?action=" + (SERV ? "servList" : "list") + "&token=" + encodeURIComponent(token));
     const d = await r.json();
-    if (d.status === "forbidden") { $("res").className = "msg err"; $("res").textContent = "هذه الصفحة لريمون فقط"; return; }
+    if (d.status === "forbidden") { $("res").className = "msg err"; $("res").textContent = "هذه الصفحة للمسؤولين فقط"; return; }
     if (d.status !== "ok") { localStorage.removeItem("token"); location.href = "teacher.html"; return; }
     kids = SERV ? d.servants : d.children;
     const cls = [...new Set(kids.map(k => k.cls).filter(Boolean))];
