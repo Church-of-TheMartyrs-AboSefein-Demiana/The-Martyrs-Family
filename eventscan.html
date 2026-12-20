@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#5a3825">
 <title>مسح المدفوعات</title>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261210c">
+<link rel="stylesheet" href="style.css?v=20261220a">
 </head>
 <body>
 <div class="hero"><div class="cross">💰</div><h1 id="ht">مسح المدفوعات</h1><p id="hs"></p></div>
@@ -26,11 +26,15 @@
   </section>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
-<script src="config.js?v=20261210c"></script><script src="common.js?v=20261210c"></script><script src="haptic.js?v=20261210c"></script>
+<script src="scanner.js?v=20261220a"></script>
+<script src="config.js?v=20261220a"></script><script src="common.js?v=20261220a"></script><script src="haptic.js?v=20261220a"></script>
 <script>
 const token = localStorage.getItem("token") || ""; if (!token) location.href = "teacher.html";
 const id = new URLSearchParams(location.search).get("id") || ""; if (!id) location.href = "events.html";
 let ev = null, paid = [], roster = [], tab = "p", scanner = null, last = "", lastT = 0, busy = false;
+const pend = new Map(); // دفعات ظهرت على الشاشة وما زال حفظها جاريًا
+const mergePend = () => pend.forEach((e, c) => { if (!paid.some(x => x.code === c)) paid.unshift(e); });
+let rt = null;
 const show = (t, c) => { $("res").className = "msg " + c; $("res").textContent = t; };
 function beep() { haptic("ok"); }
 const extractCode = t => { const m = String(t).match(/entry\.473650946=(\d+)/) || String(t).match(/^\s*(\d{4,8})\s*$/); return m ? m[1] : null; };
@@ -40,7 +44,7 @@ async function load() {
   try {
     const [e, p, r] = await Promise.all([api({ action: "events", token }), api({ action: "paid", token, id }), api({ action: "list", token })]);
     if (bad(e)) return;
-    ev = (e.events || []).find(x => x.id === id); paid = (p.paid || []).filter(x => !removing.has(x.code)); roster = r.children || [];
+    ev = (e.events || []).find(x => x.id === id); paid = (p.paid || []).filter(x => !removing.has(x.code)); mergePend(); roster = r.children || [];
     if (!ev) { $("ht").textContent = "الفعالية غير موجودة"; $("scanner").classList.add("hide"); return; }
     $("ht").textContent = icon(ev.type) + " " + ev.title;
     $("hs").textContent = fmtDate(ev.date) + " · " + (Number(ev.price) > 0 ? ev.price + " جنيه" : "مجانية");
@@ -54,11 +58,12 @@ let confirmCode = null;
 const resumeCam = () => { const v = document.querySelector("#reader video"); if (v && v.paused) v.play().catch(() => {}); };
 // حذف فوري بدون رسالة منبثقة: الصف يختفي حالًا والحفظ في الخلفية (ويرجع الصف لو فشل الحفظ)
 async function unpay(x) {
+  if (pend.has(x.code)) { confirmCode = null; draw(); return show("ما زال الحفظ جاريًا. انتظر ثانية ثم أعد المحاولة", "err"); }
   confirmCode = null; removing.add(x.code); paid = paid.filter(p => p.code !== x.code); last = ""; show("تم حذف سجل دفع: " + x.name, "ok"); draw(); resumeCam();
   try { const d = await api({ action: "unpay", token, id, code: x.code }); if (bad(d)) return; if (d.status !== "ok" && d.status !== "bad") throw new Error("fail"); removing.delete(x.code); refreshPaid(); }
   catch (err) { removing.delete(x.code); if (!paid.some(p => p.code === x.code)) paid.push(x); draw(); show("تعذر حذف السجل. حاول مرة أخرى", "err"); refreshPaid(); }
 }
-async function refreshPaid() { try { const p = await api({ action: "paid", token, id }); if (p.paid) { paid = p.paid.filter(x => !removing.has(x.code)); draw(); } } catch (e) {} }
+async function refreshPaid() { try { const p = await api({ action: "paid", token, id }); if (p.paid) { paid = p.paid.filter(x => !removing.has(x.code)); mergePend(); draw(); } } catch (e) {} }
 function draw() {
   const q = $("q").value.trim(), box = $("plist"), codes = new Set(paid.map(x => x.code)), price = Number(ev && ev.price) || 0;
   const unpaid = roster.filter(k => !codes.has(k.code));
@@ -87,18 +92,46 @@ function draw() {
     l.forEach(k => { const r = el("div", "row"), t = el("div", "", k.name); t.append(el("div", "meta", k.cls)); r.append(t); box.append(r); });
   }
 }
-async function onScan(text) {
-  if (busy) return;
+const stamp = () => { const n = new Date(), p2 = v => String(v).padStart(2, "0"); return n.getFullYear() + "-" + p2(n.getMonth() + 1) + "-" + p2(n.getDate()) + " " + p2(n.getHours()) + ":" + p2(n.getMinutes()); };
+// الدفع يظهر فورًا (الاسم موجود في القائمة عندنا) ويُحفظ في الخلفية، فيمكن مسح أكثر من طفل بدون انتظار
+function onScan(text) {
   const code = extractCode(text);
   if (!code) return show("هذا ليس كودًا", "err");
-  if (code === last && Date.now() - lastT < 4000) return;
-  last = code; lastT = Date.now(); busy = true;
+  if (code === last && Date.now() - lastT < 3000) return;
+  last = code; lastT = Date.now();
+  const k = roster.find(x => x.code === code);
+  if (roster.length && !k) { haptic("warn"); return show("الكود غير موجود في القائمة", "err"); }
+  if (paid.some(x => x.code === code)) { haptic("warn"); return show((k ? k.name : "الطفل") + " دفع بالفعل", "ok"); }
+  if (pend.has(code)) return;
+  if (!k) return slowPay(code);
+  const e = { code, name: k.name, cls: k.cls || "", time: stamp(), by: localStorage.getItem("tname") || "" };
+  pend.set(code, e); paid.unshift(e); tab = "p";
+  beep(); show("✓ تم تسجيل الدفع: " + k.name + (k.cls ? " – " + k.cls : ""), "ok"); draw();
+  sendPay(k, 0);
+}
+function failPay(k, text) { pend.delete(k.code); paid = paid.filter(x => x.code !== k.code); last = ""; haptic("warn"); show(text, "err"); draw(); }
+async function sendPay(k, tries) {
+  let d;
+  try { d = await api({ action: "paycode", token, id, code: k.code }); }
+  catch (e) { if (tries < 2) { await new Promise(r => setTimeout(r, 1500)); return sendPay(k, tries + 1); } return failPay(k, "لم يُحفظ دفع " + k.name + ". تأكد من الإنترنت وسجّله مرة أخرى"); }
+  if (bad(d)) return;
+  if (d.status === "ok") { pend.delete(k.code); later(); }
+  else if (d.status === "dup") { pend.delete(k.code); show(k.name + " كان مسجلًا بالفعل", "ok"); later(); }
+  else if (d.status === "closed") failPay(k, "الدفع مغلق لهذه الفعالية");
+  else if (d.status === "unknown") failPay(k, "الكود غير موجود في القائمة");
+  else if (tries < 2) { await new Promise(r => setTimeout(r, 1500)); sendPay(k, tries + 1); }
+  else failPay(k, "حدث خطأ ولم يُحفظ دفع " + k.name + ". سجّله مرة أخرى");
+}
+function later() { clearTimeout(rt); rt = setTimeout(() => { if (!pend.size) refreshPaid(); }, 2000); }
+// لو القائمة لم تُحمّل بعد: ننتظر رد السكريبت
+async function slowPay(code) {
+  if (busy) return; busy = true;
   try {
     const d = await api({ action: "paycode", token, id, code }), who = d.name ? d.name + (d.cls ? " – " + d.cls : "") : "";
     if (bad(d)) return;
     if (d.status === "ok") { beep(); show("✓ تم تسجيل الدفع: " + who, "ok"); tab = "p";
-      if (!paid.some(x => x.code === code)) { const n = new Date(), p2 = v => String(v).padStart(2, "0"); paid.unshift({ code, name: d.name, cls: d.cls || "", time: n.getFullYear() + "-" + p2(n.getMonth() + 1) + "-" + p2(n.getDate()) + " " + p2(n.getHours()) + ":" + p2(n.getMinutes()), by: localStorage.getItem("tname") || "" }); }
-      draw(); refreshPaid(); }
+      if (!paid.some(x => x.code === code)) paid.unshift({ code, name: d.name, cls: d.cls || "", time: stamp(), by: localStorage.getItem("tname") || "" });
+      draw(); later(); }
     else if (d.status === "dup") { haptic("warn"); show(who + " دفع بالفعل", "ok"); }
     else if (d.status === "unknown") { haptic("warn"); show("الكود غير موجود في القائمة", "err"); }
     else if (d.status === "closed") show("الدفع مغلق لهذه الفعالية", "err");
@@ -107,8 +140,7 @@ async function onScan(text) {
   busy = false;
 }
 async function startScanner() {
-  scanner = new Html5Qrcode("reader");
-  try { await scanner.start({ facingMode: "environment" }, { fps: 10, qrbox: 240 }, onScan); }
+  try { scanner = await startQrScanner("reader", onScan); }
   catch (e) { show("اسمح للمتصفح باستخدام الكاميرا", "err"); }
 }
 $("tP").onclick = () => { tab = "p"; draw(); }; $("tU").onclick = () => { tab = "u"; draw(); }; $("q").oninput = draw;

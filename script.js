@@ -8,6 +8,10 @@ const tn = localStorage.getItem("tname"); if (tn) $("today").textContent += " ·
 let token = localStorage.getItem("token") || "";
 let scanner = null, lastName = "", lastTime = 0, busy = false;
 let present = [], roster = [], tab = "p";
+const pending = new Map(); // أكواد سُجّلت على الشاشة وما زال الحفظ جاريًا في الخلفية
+let rt = null;
+const isThu = () => new Intl.DateTimeFormat("en-US", { timeZone: "Africa/Cairo", weekday: "short" }).format(new Date()) === "Thu";
+const mergePending = () => pending.forEach((e, c) => { if (!present.some(x => x.code === c)) present.push(e); });
 const bdi = s => { const b = document.createElement("bdi"); b.textContent = s; return b; };
 let confirmCode = null;
 const api = p => fetch(SCRIPT_URL + "?" + new URLSearchParams(p)).then(r => r.json());
@@ -26,7 +30,7 @@ async function loadData() {
   try {
     const [t, r] = await Promise.all([api({ action: "today", token }), api({ action: "list", token })]);
     if (t.status === "badtoken" || r.status === "badtoken") return logout();
-    present = (t.list || []).filter(x => !removing.has(x.code)); roster = r.children || [];
+    present = (t.list || []).filter(x => !removing.has(x.code)); mergePending(); roster = r.children || [];
     const cur = $("fcls").value;
     $("fcls").innerHTML = ""; $("fcls").append(new Option("كل الفصول", ""));
     [...new Set(roster.map(k => k.cls).filter(Boolean))].forEach(c => $("fcls").append(new Option(c, c)));
@@ -34,7 +38,7 @@ async function loadData() {
   } catch (e) { draw(); }
 }
 async function refreshToday() {
-  try { const t = await api({ action: "today", token }); if (t.status === "ok") { present = (t.list || []).filter(x => !removing.has(x.code)); draw(); } } catch (e) {}
+  try { const t = await api({ action: "today", token }); if (t.status === "ok") { present = (t.list || []).filter(x => !removing.has(x.code)); mergePending(); draw(); } } catch (e) {}
 }
 function draw() {
   const q = $("fq").value.trim().toLowerCase(), c = $("fcls").value, box = $("plist");
@@ -73,6 +77,7 @@ function draw() {
 // إزالة فورية: الصف يختفي حالًا والحفظ يتم في الخلفية (ويرجع الصف لو فشل الحفظ)
 const removing = new Set();
 async function undo(x) {
+  if (pending.has(x.code)) { confirmCode = null; draw(); return show("ما زال الحفظ جاريًا. انتظر ثانية ثم أعد المحاولة", "err"); }
   confirmCode = null; removing.add(x.code);
   present = present.filter(p => p.code !== x.code); lastName = ""; show("تمت الإزالة: " + x.name, "ok"); draw();
   const v = document.querySelector("#reader video"); if (v && v.paused) v.play().catch(() => {});
@@ -88,21 +93,50 @@ async function undo(x) {
   }
 }
 
-async function onScan(text) { const code = extractCode(text); if (!code) return show("هذا ليس كودًا", "err"); return record(code, false); }
+function onScan(text) { const code = extractCode(text); if (!code) return show("هذا ليس كودًا", "err"); return record(code, false); }
 // تسجيل حضور بالكود (من الكاميرا، أو كتابة الكود، أو زر بجانب اسم الطفل)
-async function record(code, manual) {
-  if (busy) return false;
+// يوم الخميس: التسجيل يظهر فورًا (الاسم موجود عندنا في القائمة) ويُحفظ في الخلفية، فيمكن مسح أكثر من طفل بدون انتظار.
+function record(code, manual) {
   if (SCRIPT_URL.includes("PASTE_YOUR")) { show("لم يتم تحديث config.js برابط السكريبت", "err"); return false; }
-  if (!manual && code === lastName && Date.now() - lastTime < 4000) return false;
-  lastName = code; lastTime = Date.now(); busy = true; let ok = false;
+  if (!manual && code === lastName && Date.now() - lastTime < 3000) return false;
+  lastName = code; lastTime = Date.now();
+  const k = roster.find(x => x.code === code);
+  if (roster.length && !k) { haptic("warn"); show("الكود غير موجود في القائمة", "err"); return false; }
+  if (present.some(x => x.code === code)) { haptic("warn"); show((k ? k.name : "الطفل") + " تم تسجيله اليوم بالفعل", "ok"); return false; }
+  if (pending.has(code)) return false;
+  return k && isThu() ? fast(k) : slow(code);
+}
+function fast(k) {
+  const n = new Date(), e = { code: k.code, name: k.name, cls: k.cls || "", time: pad(n.getHours()) + ":" + pad(n.getMinutes()), by: tn || "" };
+  pending.set(k.code, e); present.push(e);
+  beep(); show("✓ تم التسجيل: " + k.name + (k.cls ? " – " + k.cls : ""), "ok"); draw();
+  send(k, 0); return true;
+}
+function failed(k, text) { pending.delete(k.code); present = present.filter(x => x.code !== k.code); lastName = ""; haptic("warn"); show(text, "err"); draw(); }
+async function send(k, tries) {
+  let d;
+  try { d = await api({ token, code: k.code }); }
+  catch (e) { if (tries < 2) { await new Promise(r => setTimeout(r, 1500)); return send(k, tries + 1); } return failed(k, "لم يُحفظ حضور " + k.name + ". تأكد من الإنترنت وسجّله مرة أخرى"); }
+  if (d.status === "ok") { pending.delete(k.code); later(); }
+  else if (d.status === "dup") { pending.delete(k.code); show(k.name + " كان مسجلًا بالفعل", "ok"); later(); }
+  else if (d.status === "badtoken") { show("انتهت الجلسة. سجّل الدخول مرة أخرى", "err"); logout(); }
+  else if (d.status === "notthursday") failed(k, "تسجيل الحضور متاح أيام الخميس فقط");
+  else if (d.status === "unknown") failed(k, "الكود غير موجود في القائمة");
+  else if (tries < 2) { await new Promise(r => setTimeout(r, 1500)); send(k, tries + 1); }
+  else failed(k, "حدث خطأ ولم يُحفظ حضور " + k.name + ". سجّله مرة أخرى");
+}
+// مزامنة القائمة مع باقي الخدام بعد توقف المسح (بدون طلب بعد كل مسح)
+function later() { clearTimeout(rt); rt = setTimeout(() => { if (!pending.size) refreshToday(); }, 2000); }
+// الطريق البطيء (غير يوم الخميس أو قبل تحميل القائمة): ننتظر رد السكريبت
+async function slow(code) {
+  if (busy) return false; busy = true; let ok = false;
   try {
-    const r = await fetch(SCRIPT_URL + "?token=" + encodeURIComponent(token) + "&code=" + encodeURIComponent(code));
-    const d = await r.json();
+    const d = await api({ token, code });
     const who = d.name ? d.name + (d.cls ? " – " + d.cls : "") : "";
     if (d.status === "ok") {
       beep(); show("✓ تم التسجيل: " + who, "ok");
       if (!present.some(x => x.code === code)) present.push({ code, name: d.name, cls: d.cls || "", time: pad(new Date().getHours()) + ":" + pad(new Date().getMinutes()), by: tn || "" });
-      draw(); refreshToday(); ok = true;
+      draw(); later(); ok = true;
     }
     else if (d.status === "dup") { haptic("warn"); show(who + " تم تسجيله اليوم بالفعل", "ok"); }
     else if (d.status === "unknown") { haptic("warn"); show("الكود غير موجود في القائمة", "err"); }
@@ -122,8 +156,7 @@ $("mc").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); $("mcGo"
 
 async function startScanner() {
   loadData();
-  scanner = new Html5Qrcode("reader");
-  try { await scanner.start({ facingMode: "environment" }, { fps: 10, qrbox: 240 }, onScan); }
+  try { scanner = await startQrScanner("reader", onScan); }
   catch (e) { show("اسمح للمتصفح باستخدام الكاميرا", "err"); }
 }
 function logout() { localStorage.removeItem("token"); location.href = "teacher.html"; }
