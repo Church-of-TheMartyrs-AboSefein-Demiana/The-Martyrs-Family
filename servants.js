@@ -74,7 +74,7 @@ async function byCode(text, manual) {
 $("mcGo").onclick = async () => { const ok = await byCode($("mc").value, true); if (ok) $("mc").value = ""; };
 $("mc").onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); $("mcGo").click(); } };
 async function startScanner() {
-  try { scanner = new Html5Qrcode("reader"); await scanner.start({ facingMode: "environment" }, { fps: 10, qrbox: 240 }, t => byCode(t, false)); }
+  try { scanner = await startQrScanner("reader", t => byCode(t, false)); }
   catch (e) { show("اسمح للمتصفح باستخدام الكاميرا", "err"); }
 }
 $("tP").onclick = () => { tab = "p"; draw(); }; $("tU").onclick = () => { tab = "u"; draw(); };
